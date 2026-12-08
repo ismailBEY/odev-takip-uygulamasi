@@ -3,6 +3,7 @@
 
 import json
 import os
+import re
 import sys
 import time
 import urllib.error
@@ -50,7 +51,7 @@ def ask_agent():
         "Yalnızca şu senaryo adlarından uygun olanları seç: " + ", ".join(sorted(ALLOWED)) + ". "
         'JSON dışında metin yazma. Şema: {"scenarios":["create_and_list", ...]}.'
     )
-    payload = {"model": model, "temperature": 0, "messages": [
+    payload = {"model": model, "temperature": 0, "response_format": {"type": "json_object"}, "messages": [
         {"role": "system", "content": "Sen yazılım test ajanısın. Yalnızca istenen JSON biçimini döndür."},
         {"role": "user", "content": prompt},
     ]}
@@ -61,7 +62,12 @@ def ask_agent():
         result = json.loads(response.read())
     content = result["choices"][0]["message"]["content"]
     start, end = content.find("{"), content.rfind("}")
-    chosen = json.loads(content[start:end + 1])["scenarios"]
+    try:
+        chosen = json.loads(content[start:end + 1])["scenarios"]
+    except (json.JSONDecodeError, KeyError, TypeError):
+        chosen = re.findall(r"['\"](create_and_list|complete_task|delete_task|reject_blank_title)['\"]", content)
+        if not chosen:
+            raise ValueError("AI ajanı geçerli senaryo listesi döndürmedi: " + content[:300])
     if not isinstance(chosen, list) or not chosen or any(item not in ALLOWED for item in chosen):
         raise ValueError("AI ajanı izin verilen senaryo listesini döndürmedi.")
     provider = f"Ollama ({model})" if local_ollama else model
