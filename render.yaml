@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: odev-takip-uygulamasi
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /
+    autoDeploy: false
+    envVars:
+      - key: PORT
+        value: 8080

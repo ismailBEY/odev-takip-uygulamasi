@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="tr" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Ödev Takip</title>
+    <style>
+        :root { color-scheme: light; font-family: system-ui, sans-serif; color: #18302b; background: #f4f7f4; }
+        body { margin: 0; padding: 2rem 1rem; }
+        main { max-width: 680px; margin: 0 auto; }
+        h1 { margin-bottom: .35rem; }
+        .sub { color: #61736d; margin-top: 0; }
+        form, li { background: white; border: 1px solid #dce6df; border-radius: 12px; padding: 1rem; }
+        form { display: flex; gap: .65rem; margin: 1.4rem 0; }
+        input { flex: 1; min-width: 0; padding: .75rem; border: 1px solid #bacac1; border-radius: 8px; font: inherit; }
+        button { border: 0; border-radius: 8px; padding: .7rem 1rem; color: white; background: #176b53; font: inherit; cursor: pointer; }
+        button:hover { background: #10523f; }
+        ul { list-style: none; padding: 0; display: grid; gap: .65rem; }
+        li { display: flex; align-items: center; gap: .6rem; }
+        li span { flex: 1; overflow-wrap: anywhere; }
+        li.done span { color: #72817b; text-decoration: line-through; }
+        .remove { background: #a43b3b; }
+        .empty { color: #61736d; text-align: center; padding: 1rem; }
+        @media (max-width: 480px) { form { flex-direction: column; } li { flex-wrap: wrap; } }
+    </style>
+</head>
+<body>
+<main>
+    <h1>Ödev Takip</h1>
+    <p class="sub">Ödevlerini ekle, tamamladıkça işaretle.</p>
+    <form id="task-form">
+        <input id="task-title" name="title" maxlength="120" placeholder="Ödev adı" aria-label="Ödev adı" required>
+        <button type="submit">Ödev ekle</button>
+    </form>
+    <p id="message" role="status" aria-live="polite"></p>
+    <ul id="task-list">
+        <li th:each="task : ${tasks}" th:classappend="${task.completed} ? 'done' : ''" th:attr="data-task-id=${task.id}">
+            <span th:text="${task.title}">Ödev</span>
+            <button type="button" class="complete" th:if="${!task.completed}">Tamamlandı</button>
+            <button type="button" class="remove">Sil</button>
+        </li>
+    </ul>
+    <p id="empty-state" class="empty" th:hidden="${!#lists.isEmpty(tasks)}">Henüz ödev eklenmedi.</p>
+</main>
+<script>
+    const list = document.querySelector('#task-list');
+    const form = document.querySelector('#task-form');
+    const titleInput = document.querySelector('#task-title');
+    const message = document.querySelector('#message');
+    const emptyState = document.querySelector('#empty-state');
+
+    function showEmptyState() {
+        if (emptyState) emptyState.hidden = list.children.length > 0;
+    }
+    function addTask(task) {
+        const item = document.createElement('li');
+        item.dataset.taskId = task.id;
+        const title = document.createElement('span');
+        title.textContent = task.title;
+        item.append(title);
+        if (!task.completed) {
+            const complete = document.createElement('button');
+            complete.type = 'button'; complete.className = 'complete'; complete.textContent = 'Tamamlandı';
+            item.append(complete);
+        } else item.classList.add('done');
+        const remove = document.createElement('button');
+        remove.type = 'button'; remove.className = 'remove'; remove.textContent = 'Sil';
+        item.append(remove); list.append(item); showEmptyState();
+    }
+    form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const response = await fetch('/api/tasks', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: titleInput.value }) });
+        if (!response.ok) { message.textContent = 'Ödev eklenemedi.'; return; }
+        addTask(await response.json()); titleInput.value = ''; message.textContent = 'Ödev eklendi.';
+    });
+    list.addEventListener('click', async (event) => {
+        const item = event.target.closest('li'); if (!item) return;
+        const id = item.dataset.taskId;
+        if (event.target.classList.contains('complete')) {
+            const response = await fetch(`/api/tasks/${id}/complete`, { method: 'PUT' });
+            if (response.ok) { item.classList.add('done'); event.target.remove(); message.textContent = 'Ödev tamamlandı.'; }
+        }
+        if (event.target.classList.contains('remove')) {
+            const response = await fetch(`/api/tasks/${id}`, { method: 'DELETE' });
+            if (response.ok) { item.remove(); showEmptyState(); message.textContent = 'Ödev silindi.'; }
+        }
+    });
+    showEmptyState();
+</script>
+</body>
+</html>

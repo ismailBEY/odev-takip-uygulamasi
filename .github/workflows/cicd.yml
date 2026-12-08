@@ -1,0 +1,115 @@
+name: CI-CD
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Build executable application
+        run: mvn --batch-mode --no-transfer-progress -DskipTests package
+
+  unit-tests:
+    name: Unit tests (JUnit)
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - run: mvn --batch-mode --no-transfer-progress test
+
+  integration-tests:
+    name: Integration tests
+    needs: unit-tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - run: mvn --batch-mode --no-transfer-progress -Pintegration verify
+
+  e2e-tests:
+    name: E2E tests (Selenium)
+    needs: integration-tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - uses: browser-actions/setup-chrome@v1
+      - run: mvn --batch-mode --no-transfer-progress -Pe2e verify
+
+  ai-agent-tests:
+    name: AI Agent API tests
+    needs: e2e-tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Package application
+        run: mvn --batch-mode --no-transfer-progress -DskipTests package
+      - name: Start application
+        run: |
+          nohup java -jar target/odev-takip-uygulamasi.jar > app.log 2>&1 &
+      - name: Run AI test agent
+        env:
+          APP_BASE_URL: http://127.0.0.1:8080
+          AI_API_KEY: ${{ secrets.AI_API_KEY }}
+          AI_BASE_URL: ${{ vars.AI_BASE_URL }}
+          AI_MODEL: ${{ vars.AI_MODEL }}
+        run: python scripts/ai_test_agent.py
+      - name: Save AI test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-agent-report
+          path: ai-agent-report.json
+          if-no-files-found: ignore
+
+  deploy:
+    name: Deploy to Render
+    needs: ai-agent-tests
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+    steps:
+      - name: Trigger Render deployment
+        if: ${{ env.RENDER_DEPLOY_HOOK_URL != '' }}
+        env:
+          DEPLOY_HOOK: ${{ env.RENDER_DEPLOY_HOOK_URL }}
+        run: curl --fail --show-error --silent --retry 3 --retry-delay 5 "$DEPLOY_HOOK"
+      - name: Explain deployment setup
+        if: ${{ env.RENDER_DEPLOY_HOOK_URL == '' }}
+        run: echo "Set the RENDER_DEPLOY_HOOK_URL repository secret to enable deployment."
