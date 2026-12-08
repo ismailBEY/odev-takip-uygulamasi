@@ -40,6 +40,18 @@ python scripts/ai_test_agent.py
 
 `AI_API_KEY` tanımlanırsa ajan OpenAI uyumlu bir sohbet tamamlama API'sinden izin verilen senaryoları seçmesini ister. `AI_BASE_URL` ve `AI_MODEL` değişkenleri sağlayıcıyı seçer. API anahtarı olmadan dört temel API senaryosu güvenli yerel yedek planla çalıştırılır. Sonuç `ai-agent-report.json` dosyasına yazılır.
 
+### Yerel Ollama kullanımı
+
+Ollama sunucusu bilgisayarda çalışırken, PowerShell'de kurulu model adını `ollama list` ile görün. Uygulama bir terminalde çalışırken ikinci terminalde:
+
+```powershell
+$env:AI_BASE_URL = "http://localhost:11434/v1"
+$env:AI_MODEL = "MODEL_ADI"
+python scripts/ai_test_agent.py
+```
+
+`MODEL_ADI` yerine `ollama list` çıktısındaki adı yazın. Yerel Ollama için API anahtarı gerekmez. GitHub Actions'ın bulut çalışanı sizin bilgisayarınızdaki `localhost` adresine erişemez; bu ayarlar yerelde kullanım içindir. CI'da gerçek model kullanmak için çalışanın erişebildiği bir API adresi ve `AI_API_KEY` secret'ı gerekir.
+
 ## CI/CD sırası
 
 GitHub'a `main` veya `master` dalına push ya da pull request açılmasıyla şu işler sırayla çalışır:

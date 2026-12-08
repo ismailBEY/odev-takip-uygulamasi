@@ -32,12 +32,16 @@ def request_json(path, method="GET", data=None):
 
 
 def ask_agent():
-    api_key = os.environ.get("AI_API_KEY")
+    base_url = os.environ.get("AI_BASE_URL", "https://api.openai.com/v1").rstrip("/")
+    local_ollama = base_url.startswith(("http://localhost:11434", "http://127.0.0.1:11434"))
+    api_key = os.environ.get("AI_API_KEY") or ("ollama" if local_ollama else None)
     if not api_key:
         return FALLBACK, "Yerel senaryo seçici (AI_API_KEY ayarlanmamış)"
 
-    base_url = os.environ.get("AI_BASE_URL", "https://api.openai.com/v1").rstrip("/")
-    model = os.environ.get("AI_MODEL", "gpt-4o-mini")
+    model = os.environ.get("AI_MODEL")
+    if not model and local_ollama:
+        raise ValueError("Ollama model adını AI_MODEL olarak ayarlayın (ollama list ile görebilirsiniz).")
+    model = model or "gpt-4o-mini"
     prompt = (
         "Ödev Takip REST API gereksinimleri: POST /api/tasks {title}, GET /api/tasks, "
         "PUT /api/tasks/{id}/complete, DELETE /api/tasks/{id}. Boş görev adı 400 döndürür. "
@@ -60,7 +64,8 @@ def ask_agent():
     chosen = json.loads(content[start:end + 1])["scenarios"]
     if not isinstance(chosen, list) or not chosen or any(item not in ALLOWED for item in chosen):
         raise ValueError("AI ajanı izin verilen senaryo listesini döndürmedi.")
-    return list(dict.fromkeys(chosen)), model
+    provider = f"Ollama ({model})" if local_ollama else model
+    return list(dict.fromkeys(chosen)), provider
 
 
 def run_scenario(name):
